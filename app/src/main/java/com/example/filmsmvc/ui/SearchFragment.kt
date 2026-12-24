@@ -4,36 +4,57 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.filmsmvc.R
 import com.example.filmsmvc.databinding.FragmentSearchBinding
-import com.example.filmsmvc.viewmodel.MovieViewModel
+import com.example.filmsmvc.model.Movie
+import com.example.filmsmvc.presenter.MovieContract
+import com.example.filmsmvc.presenter.MoviePresenter
+import com.example.filmsmvc.usecase.*
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
-class SearchFragment : Fragment(R.layout.fragment_search) {
+class SearchFragment : Fragment(R.layout.fragment_search), MovieContract.View {
 
-    private val viewModel: MovieViewModel by viewModels()
+    @Inject
+    lateinit var searchUseCase: SearchMoviesUseCase
+
+    @Inject
+    lateinit var detailsUseCase: GetMovieDetailsUseCase
+
+    @Inject
+    lateinit var favoritesUseCase: GetFavoritesUseCase
+
+    @Inject
+    lateinit var toggleFavoriteUseCase: ToggleFavoriteUseCase
+
     private lateinit var binding: FragmentSearchBinding
     private lateinit var adapter: MovieAdapter
+    private lateinit var presenter: MoviePresenter
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         binding = FragmentSearchBinding.bind(view)
 
+        //создаём presenter и передаём ему usecases
+        presenter = MoviePresenter(
+            this,
+            searchUseCase,
+            detailsUseCase,
+            favoritesUseCase,
+            toggleFavoriteUseCase
+        )
+
         setupRecyclerView()
-        setupObservers()
         setupSearch()
     }
 
     private fun setupRecyclerView() {
         adapter = MovieAdapter(
-            onItemClick = { movie ->
-                viewModel.onMovieClicked(movie)
-            },
-            onFavoriteClick = { movie -> viewModel.toggleFavorite(movie) }
+            onItemClick = { movie -> presenter.onMovieClicked(movie) },
+            onFavoriteClick = { movie -> presenter.toggleFavorite(movie) }
         )
         binding.recyclerView.adapter = adapter
 
@@ -46,21 +67,30 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         }
     }
 
-    private fun setupObservers() {
-        viewModel.movies.observe(viewLifecycleOwner) { movies ->
-            adapter.submitList(movies)
-        }
-        viewModel.isLoading.observe(viewLifecycleOwner) { isLoading ->
-            binding.progressBar.visibility = if (isLoading) View.VISIBLE else View.GONE
-        }
-    }
-
     private fun setupSearch() {
         binding.buttonSearch.setOnClickListener {
             val query = binding.editTextSearch.text.toString().trim()
             if (query.isNotEmpty()) {
-                viewModel.searchMovies(query)
+                presenter.searchMovies(query)
             }
         }
+    }
+
+    //реализация методов View
+    override fun showMovies(movies: List<Movie>) {
+        adapter.submitList(movies)
+    }
+
+    override fun showLoading() {
+        binding.progressBar.visibility = View.VISIBLE
+    }
+
+    override fun hideLoading() {
+        binding.progressBar.visibility = View.GONE
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        presenter.onDestroy()
     }
 }
